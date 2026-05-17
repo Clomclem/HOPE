@@ -1,14 +1,14 @@
-use bevy::{DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets}, camera::Camera3d, ecs::{message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Query, Res, ResMut}}, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MeshMaterial3d, StandardMaterial}, time::Time, transform::components::Transform, utils::default};
+use bevy::{DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Query, Res, ResMut}}, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MeshMaterial3d, StandardMaterial}, time::Time, transform::components::Transform, utils::default};
 
 use crate::map::{IsMap, Map, MapNotLoaded};
 
 pub mod pops;
 pub mod province;
 pub mod map;
-pub mod render;
+pub mod text;
 
 fn main() {
-    App::new().add_plugins(DefaultPlugins).add_systems(Startup, setup).add_systems(Update, (input_handler, load_map).chain()).run();
+    App::new().add_plugins((DefaultPlugins, FrameTimeDiagnosticsPlugin::default())).add_systems(Startup, setup).add_systems(Update, (input_handler, load_map, update, text::fps_update, text::position_update).chain()).run();
 }
 
 fn setup(
@@ -25,11 +25,23 @@ fn setup(
         Transform::from_xyz(-2.5, 4.5, 9.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    commands.spawn(PointLight {
+    commands.spawn((PointLight {
         intensity: 1_500_000.0,
         shadows_enabled: true,
         ..default()
-    });
+    },
+    Transform::from_xyz(0.0, 0.0, 0.0),));
+
+    text::spawn_text(&mut commands, &asset_server);
+}
+
+fn update(mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    images: Res<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    map: Res<Map>,) {
+        
 }
 
 fn load_map(mut commands: Commands,
@@ -47,7 +59,7 @@ fn load_map(mut commands: Commands,
     
     map::load_map(&mut map, &images).expect("Failed to load province index");
 
-    let mut mesh = render::create_heightmap_terrain(&images.get(map.heightmap().id()).expect("Failed to get heightmap"), 120.0, 60.0, 0.8, 1024, 512); // 512 = max resolution
+    let mut mesh = map::create_heightmap_terrain(&images.get(map.heightmap().id()).expect("Failed to get heightmap"), 120.0, 60.0, 0.8, 1024, 512); // 512 = max resolution
     mesh.duplicate_vertices();
 
     let mesh_handle = meshes.add(mesh);

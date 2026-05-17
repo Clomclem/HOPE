@@ -67,9 +67,9 @@ impl Pop {
         self.amount
     }
     pub fn change_amount(&mut self, change: i64) {
-        let mut newAmount = (self.amount as i64) + change;
-        newAmount = newAmount.clamp(0, i64::MAX);
-        self.amount = newAmount as u64;
+        let mut new_amount = (self.amount as i64) + change;
+        new_amount = new_amount.clamp(0, i64::MAX);
+        self.amount = new_amount as u64;
     }
 }
 

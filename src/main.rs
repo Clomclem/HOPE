@@ -1,14 +1,32 @@
-use bevy::{DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Query, Res, ResMut}}, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MeshMaterial3d, StandardMaterial}, time::Time, transform::components::Transform, utils::default};
+use bevy::{DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Query, Res, ResMut, Single}}, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MeshMaterial3d, StandardMaterial}, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}};
 
-use crate::map::{IsMap, Map, MapNotLoaded};
+use crate::{camera::StrategyCameraController, map::{IsMap, Map, MapNotLoaded}};
 
 pub mod pops;
 pub mod province;
 pub mod map;
 pub mod text;
+pub mod camera;
 
 fn main() {
-    App::new().add_plugins((DefaultPlugins, FrameTimeDiagnosticsPlugin::default())).add_systems(Startup, setup).add_systems(Update, (input_handler, load_map, update, text::fps_update, text::position_update).chain()).run();
+    App::new()
+    .add_plugins((DefaultPlugins, FrameTimeDiagnosticsPlugin::default()))
+    .init_resource::<StrategyCameraController>()
+    .add_systems(Startup, setup)
+    .add_systems(Update, (toggle_fullscreen, camera::input_handler, load_map, update, text::fps_update, text::position_update).chain())
+    .run();
+}
+
+fn toggle_fullscreen(
+    input: Res<ButtonInput<KeyCode>>, 
+    mut window: Single<&mut Window>,
+) {
+    if input.just_pressed(KeyCode::F11) {
+        window.mode = match window.mode {
+            WindowMode::Windowed => WindowMode::BorderlessFullscreen(MonitorSelection::Primary),
+            _ => WindowMode::Windowed,
+        };
+    }
 }
 
 fn setup(
@@ -22,7 +40,8 @@ fn setup(
 
     commands.spawn((
         Camera3d::default(),
-        Transform::from_xyz(-2.5, 4.5, 9.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(0.0, 25.0, 0.0)
+            .looking_at(Vec3::new(0.0, 0.0, 0.0), Vec3::Y),
     ));
 
     commands.spawn((PointLight {
@@ -73,58 +92,4 @@ fn load_map(mut commands: Commands,
         })),
         IsMap,
     ));
-}
-
-fn input_handler(
-    mut camera_query: Query<&mut Transform, With<Camera3d>>,
-    input: Res<ButtonInput<KeyCode>>,
-    mut mouse_motion: MessageReader<MouseMotion>,
-    time: Res<Time>,
-) {
-    let mut transform = camera_query.single_mut().unwrap();
-
-    let speed = 25.0;           // reduced from 200 for better control
-    let sensitivity = 0.002;
-
-    // Keyboard movement
-    if input.pressed(KeyCode::KeyW) {
-        let direction = transform.forward();
-        transform.translation += direction * speed * time.delta_secs();
-    }
-    if input.pressed(KeyCode::KeyS) {
-        let direction = transform.back();
-        transform.translation += direction * speed * time.delta_secs();
-    }
-    if input.pressed(KeyCode::KeyA) {
-        let direction = transform.left();
-        transform.translation += direction * speed * time.delta_secs();
-    }
-    if input.pressed(KeyCode::KeyD) {
-        let direction = transform.right();
-        transform.translation += direction * speed * time.delta_secs();
-    }
-    if input.pressed(KeyCode::Space) {
-        let direction = transform.up();
-        transform.translation += direction * speed * time.delta_secs();
-    }
-    if input.pressed(KeyCode::ShiftLeft) {
-        let direction = transform.down();
-        transform.translation += direction * speed * time.delta_secs();
-    }
-
-    // Rotation with Q/E
-    if input.pressed(KeyCode::KeyE) {
-        transform.rotate_local_z(-time.delta_secs() * sensitivity * 80.0);
-    }
-    if input.pressed(KeyCode::KeyQ) {
-        transform.rotate_local_z(time.delta_secs() * sensitivity * 80.0);
-    }
-
-    // Mouse look (hold F to disable)
-    if !input.pressed(KeyCode::KeyF) {
-        for event in mouse_motion.read() {
-            transform.rotate_local_x(-event.delta.y * sensitivity);
-            transform.rotate_local_y(-event.delta.x * sensitivity);
-        }
-    }
 }

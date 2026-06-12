@@ -1,9 +1,11 @@
-use bevy::{asset::{AssetServer, Assets, Handle, RenderAssetUsages}, ecs::{component::Component, resource::Resource, system::{Commands, Res, ResMut}}, image::Image, mesh::{Indices, Mesh, PrimitiveTopology}, reflect::PartialReflect};
-use std::{collections::{HashMap, HashSet}, error::Error};
+use bevy::{asset::{AssetServer, Assets, Handle, RenderAssetUsages, io::file::FileAssetReader}, ecs::{component::Component, resource::Resource, system::{Commands, Res, ResMut}}, image::Image, mesh::{Indices, Mesh, PrimitiveTopology}, reflect::PartialReflect};
+use bimap::{BiHashMap, BiMap};
+use std::{collections::{HashMap, HashSet}, error::Error, fs, path::PathBuf};
 use image::{GenericImageView};
 
+use crate::province::ProvinceId;
+
 type RgbColor = [u8; 3];
-pub type ProvinceId = u32;
 
 #[derive(Resource)]
 pub struct MapNotLoaded;
@@ -16,7 +18,7 @@ pub struct Map {
     province_image: Handle<Image>,
     heightmap_image: Handle<Image>,
     proximity_index: HashMap<ProvinceId, HashSet<ProvinceId>>,
-    color_index: HashMap<ProvinceId, RgbColor>,
+    id_to_color: BiMap<ProvinceId, RgbColor>,
 }
 
 impl Map {
@@ -29,11 +31,12 @@ impl Map {
     pub fn proximity_index(&self) -> &HashMap<ProvinceId, HashSet<ProvinceId>> {
         &self.proximity_index
     }
-    pub fn color_index(&self) -> &HashMap<ProvinceId, RgbColor> {
-        &self.color_index
+    pub fn id_to_color(&self) -> &BiMap<ProvinceId, RgbColor> {
+        &self.id_to_color
     }
 }
 
+// To cope with async asset loading, first we load the assets...
 pub fn init_map_assets(asset_server: &Res<AssetServer>) -> Map {
     let province_image = asset_server.load("map/provinces.png") as Handle<Image>;
     let heightmap_image = asset_server.load("map/heightmap.png") as Handle<Image>;
@@ -44,6 +47,7 @@ pub fn init_map_assets(asset_server: &Res<AssetServer>) -> Map {
     }
 }
 
+// ..then we calculate the rest.
 pub fn load_map(
     map: &mut ResMut<Map>,
     images: &Res<Assets<Image>>)  -> Result<(), Box<dyn Error>> {
@@ -54,31 +58,28 @@ pub fn load_map(
 
     let mut proximity_index: HashMap<ProvinceId, HashSet<ProvinceId>> = HashMap::new();
 
-    let mut color_index = HashMap::new();
+    let mut color_index = BiHashMap::new();
 
-    let mut seen_colors: HashSet<RgbColor> = HashSet::new();
+    let mut full_path: PathBuf = FileAssetReader::get_base_path();
+    
+    full_path.push("assets/map/provinces.txt");
+    
+    let province_list_file = fs::read_to_string(full_path)?;
 
-    let mut next_id: ProvinceId = 1;
-
-    for pixel in image.pixels() {
-        if pixel.0 % 4 != 0 || pixel.1 % 4 != 0 {
-            continue;
-        }
-        let color = [pixel.2[0], pixel.2[1], pixel.2[2]];
-
-        if seen_colors.insert(color) {
-            color_index.insert(next_id, color);
-            next_id += 1;
-        }
+    for line in province_list_file.lines() {
+        let line: Vec<&str> = line.split(" = ").collect();
+        let rgb_value: Vec<&str> = line.get(0).unwrap().split(",").collect();
+        let rgb_value: (u8, u8, u8) = (rgb_value.get(0).unwrap().parse().unwrap(), rgb_value.get(1).unwrap().parse().unwrap(), rgb_value.get(2).unwrap().parse().unwrap());
+        color_index.insert(line.get(1).unwrap().parse().unwrap(), rgb_value.into());
     }
 
-    for &id in color_index.keys() {
+    for &id in color_index.left_values() {
         proximity_index.entry(id).or_default();
     }
 
     let directions = [(0i32, 1), (0, -1), (1, 0), (-1, 0)];
 
-    let color_to_id: HashMap<[u8; 3], u32> = color_index
+    let color_to_id: HashMap<[u8; 3], u64> = color_index
         .iter()
         .map(|(&id, &color)| (color, id))
         .collect();
@@ -118,7 +119,7 @@ pub fn load_map(
         }
     }
 
-    map.color_index = color_index;
+    map.id_to_color = color_index;
     map.proximity_index = proximity_index;
 
     Ok(())

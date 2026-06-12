@@ -1,0 +1,3 @@
+Add caching for province list
+Standardize pop and province (new_province)
+Make culture, rgo, etc. registry

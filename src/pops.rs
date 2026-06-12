@@ -1,26 +1,12 @@
 use bevy::ecs::{component::Component, entity::Entity};
 
-#[derive(Clone)]
-#[derive(PartialEq)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Gender {
     MALE,
-    FEMALE,
+    FEMALE
 }
 
-#[derive(Clone)]
-#[derive(PartialEq)]
-pub struct Culture(i64);
-
-#[derive(Clone)]
-#[derive(PartialEq)]
-pub struct Religion(i64);
-
-#[derive(Clone)]
-#[derive(PartialEq)]
-pub struct Class(i64);
-
-#[derive(Clone)]
-#[derive(PartialEq)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum AgeCohort {
     CHILDREN,
     YOUNG,
@@ -28,7 +14,16 @@ pub enum AgeCohort {
     OLD,
 }
 
-#[derive(Clone, PartialEq, Component)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Culture(pub u64);
+
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Religion(pub u64);
+
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Class(pub u64);
+
+#[derive(PartialEq, Eq, Hash, Debug, Component)]
 pub struct Pop {
     amount: u64,
     gender: Gender,
@@ -38,30 +33,21 @@ pub struct Pop {
     age: AgeCohort,
 }
 
-pub fn new_pop(amount: u64,
-    gender: Gender,
-    culture: Culture,
-    religion: Religion,
-    class: Class,
-    age: AgeCohort) -> Pop {
-        Pop { amount, gender, culture, religion, class, age }
-}
-
 impl Pop {
-    pub fn gender(&self) -> &Gender {
-        &self.gender
+    pub fn gender(&self) -> Gender {
+        self.gender
     }
-    pub fn culture(&self) -> &Culture {
-        &self.culture
+    pub fn culture(&self) -> Culture {
+        self.culture
     }
-    pub fn religion(&self) -> &Religion {
-        &self.religion
+    pub fn religion(&self) -> Religion {
+        self.religion
     }
-    pub fn class(&self) -> &Class {
-        &self.class
+    pub fn class(&self) -> Class {
+        self.class
     }
-    pub fn age(&self) -> &AgeCohort {
-        &self.age
+    pub fn age(&self) -> AgeCohort {
+        self.age
     }
     pub fn amount(&self) -> u64 {
         self.amount
@@ -71,6 +57,15 @@ impl Pop {
         new_amount = new_amount.clamp(0, i64::MAX);
         self.amount = new_amount as u64;
     }
+
+    pub fn new(amount: u64,
+    gender: Gender,
+    culture: Culture,
+    religion: Religion,
+    class: Class,
+    age: AgeCohort) -> Pop {
+        Pop { amount, gender, culture, religion, class, age }
+}
 }
 
 #[derive(Component)]

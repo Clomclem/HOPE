@@ -1,5 +1,14 @@
 {
   "target_population": "1.1B",
+  "countries": [
+    {
+      "tag": "BOB",
+      "color": [143, 34, 84],
+      "provinces":[
+        0, 1, 2, 3, 4, 5
+       ]
+    }
+  ],
   "cultures": [
     {
       "name": "culture_1",

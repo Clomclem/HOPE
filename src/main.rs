@@ -26,7 +26,7 @@ use bevy::{
 use serde_json::Value;
 
 use crate::{
-    camera::StrategyCameraController, map::{IsMap, Map, MapNotLoaded}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}
+    camera::StrategyCameraController, map::{IsMap, Map, MapNotLoaded}, material::update_province_owner, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}
 };
 
 pub mod camera;
@@ -37,6 +37,8 @@ pub mod text;
 pub mod registry;
 pub mod time;
 pub mod simulation;
+pub mod material;
+pub mod country;
 
 fn main() {
     App::new()
@@ -53,8 +55,12 @@ fn main() {
 
                 load_map,
 
-                update,
                 advance_game_time,
+                daily_tick,
+                monthly_tick,
+                yearly_tick,
+
+                update_province_owner,
 
                 text::fps_update,
                 text::position_update,
@@ -142,16 +148,6 @@ fn add_provinces(mut commands: Commands, mut registry: ResMut<Registry>) {
         ));
         }
     }
-}
-
-fn update(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    images: Res<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    map: Res<Map>,
-) {
 }
 
 fn load_map(

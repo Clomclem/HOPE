@@ -3,7 +3,7 @@ use std::{fs, path::PathBuf};
 use bevy::{
     DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets, io::file::FileAssetReader}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{
         entity::Entity, message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Query, Res, ResMut, Single}
-    }, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}
+    }, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, render::storage::ShaderStorageBuffer, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}
 };
 use serde_json::Value;
 
@@ -180,10 +180,13 @@ fn add_provinces(mut commands: Commands, mut registry: ResMut<Registry>) {
 fn load_map(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    images: Res<Assets<Image>>,
+    mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<PoliticalMaterial>>,
+    mut storage_buffers: ResMut<Assets<ShaderStorageBuffer>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut map: ResMut<Map>,
+    country_query: Query<(&Country, &Controls)>,
+    prov_components: Query<&Province>,
     is_map_not_loaded: Option<Res<MapNotLoaded>>,
 ) {
     if !asset_server.is_loaded(map.provinces().id())
@@ -194,7 +197,24 @@ fn load_map(
     }
     commands.remove_resource::<MapNotLoaded>();
 
-    map::load_map(&mut map, &images).expect("Failed to load province index");
+    let id_image = map::load_map(&mut map, &images).expect("Failed to load province index");
+    let province_id_map = images.add(id_image);
+
+    // Palette buffers are indexed by province id, so size them to the highest id.
+    let province_count = map
+        .id_to_color()
+        .left_values()
+        .copied()
+        .max()
+        .unwrap_or(0) as usize
+        + 1;
+    // Fill the country palette up front so the material's bind group is built
+    // from a populated buffer; it's then only re-uploaded by
+    // `update_province_owner` when ownership changes. Base colours come straight
+    // from the province colour map in the shader, so they need no buffer.
+    let country_colors = storage_buffers.add(ShaderStorageBuffer::from(
+        material::build_country_colors(&country_query, &prov_components, province_count),
+    ));
 
     let mut mesh = map::create_heightmap_terrain(
         &images
@@ -212,7 +232,12 @@ fn load_map(
 
     commands.spawn((
         Mesh3d(mesh_handle),
-        MeshMaterial3d(materials.add(PoliticalMaterial::new(map.provinces()))),
+        MeshMaterial3d(materials.add(PoliticalMaterial::new(
+            province_id_map,
+            country_colors,
+            map.provinces(),
+            province_count,
+        ))),
         IsMap,
     ));
 }

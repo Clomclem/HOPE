@@ -59,7 +59,7 @@ pub fn init_map_assets(asset_server: &Res<AssetServer>) -> Map {
 // ..then we calculate the rest.
 pub fn load_map(
     map: &mut ResMut<Map>,
-    images: &Res<Assets<Image>>)  -> Result<(), Box<dyn Error>> {
+    images: &Assets<Image>) -> Result<Image, Box<dyn Error>> {
 
     let image = images
         .get(map.province_image.id())
@@ -142,10 +142,43 @@ pub fn load_map(
         }
     }
 
+    // Build a province-id lookup texture: one texel per source pixel, with the
+    // province id packed little-endian into the R (low byte) and G (high byte)
+    // channels of an Rg8Unorm image. The fragment shader decodes this id and
+    // indexes the colour palettes directly, replacing the old per-pixel search.
+    //
+    // A dense RGB->id table (16M entries, ~32 MB) turns the per-pixel conversion
+    // into a flat array index rather than a hash lookup, which matters across
+    // the full-resolution province map.
+    const NO_PROVINCE: u16 = u16::MAX;
+    let mut rgb_to_id = vec![NO_PROVINCE; 1usize << 24];
+    for (&color, &id) in &color_to_id {
+        let packed = (color[0] as usize) | ((color[1] as usize) << 8) | ((color[2] as usize) << 16);
+        rgb_to_id[packed] = if id <= NO_PROVINCE as u64 { id as u16 } else { NO_PROVINCE };
+    }
+
+    let mut id_bytes = vec![0u8; width as usize * height as usize * 2];
+    for (px, out) in data.chunks_exact(4).zip(id_bytes.chunks_exact_mut(2)) {
+        let packed = (px[0] as usize) | ((px[1] as usize) << 8) | ((px[2] as usize) << 16);
+        let id = rgb_to_id[packed];
+        out[0] = (id & 0xFF) as u8;
+        out[1] = (id >> 8) as u8;
+    }
+
+    let mut id_image = Image::new(
+        Extent3d { width, height, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        id_bytes,
+        TextureFormat::Rg8Unorm,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    // Nearest sampling so the shader reads exact id bytes (no interpolation).
+    id_image.sampler = ImageSampler::nearest();
+
     map.id_to_color = color_index;
     map.proximity_index = proximity_index;
 
-    Ok(())
+    Ok(id_image)
 }
 
 pub fn create_heightmap_terrain(

@@ -1,6 +1,6 @@
 use std::any::Any;
 
-use bevy::{asset::{Asset, Assets, Handle}, ecs::{relationship::RelationshipTarget, system::{Query, Res, ResMut}}, image::Image, log::tracing::instrument::WithSubscriber, math::Vec4, reflect::TypePath, render::render_resource::{AsBindGroup, ShaderType}, shader::ShaderRef, sprite_render::Material2d};
+use bevy::{asset::{Asset, Assets, Handle}, ecs::{relationship::RelationshipTarget, system::{Query, Res, ResMut}}, image::Image, math::Vec4, pbr::Material, reflect::TypePath, render::render_resource::{AsBindGroup, ShaderType}, shader::ShaderRef};
 
 use crate::{country::{Controls, Country}, map::Map, province::Province};
 
@@ -11,9 +11,21 @@ pub struct ProvinceColors {
     pub colors: [Vec4; MAX_PROVINCES],
 }
 
+impl Default for ProvinceColors {
+    fn default() -> Self {
+        Self { colors: [Vec4::ZERO; MAX_PROVINCES] }
+    }
+}
+
 #[derive(Clone, Copy, ShaderType)]
 pub struct CountryColors {
     pub colors: [Vec4; MAX_PROVINCES],
+}
+
+impl Default for CountryColors {
+    fn default() -> Self {
+        Self { colors: [Vec4::ZERO; MAX_PROVINCES] }
+    }
 }
 
 // Material for the political map mode
@@ -23,14 +35,30 @@ pub struct PoliticalMaterial {
     #[sampler(1)]
     pub province_map: Handle<Image>,
 
+    // Boxed so the ~64 KB arrays live on the heap. Kept inline (by value) the
+    // whole `PoliticalMaterial` is ~128 KB, and because the material is moved
+    // and cloned by value through Bevy's asset/bind-group path (with no copy
+    // elision in debug builds) those memcpys overflow the worker-thread stack.
     #[uniform(2)]
-    pub province_colors: ProvinceColors,
+    pub province_colors: Box<ProvinceColors>,
 
     #[uniform(3)]
-    pub country_colors: CountryColors,
+    pub country_colors: Box<CountryColors>,
 }
 
-impl Material2d for PoliticalMaterial {
+impl PoliticalMaterial {
+    /// Create the material for the given province-id map, with empty (black)
+    /// colour palettes. The palettes are filled in by [`update_province_owner`].
+    pub fn new(province_map: Handle<Image>) -> Self {
+        Self {
+            province_map,
+            province_colors: Box::new(ProvinceColors::default()),
+            country_colors: Box::new(CountryColors::default()),
+        }
+    }
+}
+
+impl Material for PoliticalMaterial {
     fn fragment_shader() -> ShaderRef {
         "shaders/political_material.wgsl".into()
     }

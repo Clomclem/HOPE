@@ -1,19 +1,22 @@
-#import bevy_sprite::mesh2d_vertex_output::VertexOutput
+#import bevy_pbr::forward_io::VertexOutput
 
 const MAX_PROVINCES: u32 = 4096u;
 
-@group(2) @binding(0) var province_map: texture_2d<f32>;
-@group(2) @binding(1) var province_map_sampler: sampler;
+// Custom material bindings live in the material bind group. Its index changes
+// between Bevy versions (group 3 in 0.18), so use the `MATERIAL_BIND_GROUP`
+// shader def Bevy injects rather than a hardcoded group number.
+@group(#{MATERIAL_BIND_GROUP}) @binding(0) var province_map: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(1) var province_map_sampler: sampler;
 
 struct CountryColors {
     colors: array<vec4<f32>, MAX_PROVINCES>,
 };
-@group(2) @binding(3) var<uniform> country_colors: CountryColors;
+@group(#{MATERIAL_BIND_GROUP}) @binding(3) var<uniform> country_colors: CountryColors;
 
 struct ProvinceColors {
     colors: array<vec4<f32>, MAX_PROVINCES>,
 };
-@group(2) @binding(2) var<uniform> province_colors: ProvinceColors;
+@group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> province_colors: ProvinceColors;
 
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {

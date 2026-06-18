@@ -33,7 +33,7 @@
       "pops": [
         {
           "amount": 48,
-          "culture": null
+          "culture": "culture_2"
         }
       ]
     },
@@ -42,7 +42,7 @@
       "pops": [
         {
           "amount": 147,
-          "culture": null
+          "culture": "culture_2"
         }
       ]
     },
@@ -51,7 +51,7 @@
       "pops": [
         {
           "amount": 76,
-          "culture": null
+          "culture": "culture_2"
         }
       ]
     },
@@ -60,7 +60,7 @@
       "pops": [
         {
           "amount": 20,
-          "culture": null
+          "culture": "culture_2"
         }
       ]
     },
@@ -69,7 +69,7 @@
       "pops": [
         {
           "amount": 694,
-          "culture": null
+          "culture": "culture_2"
         }
       ]
     },

@@ -1,32 +1,14 @@
 use std::{fs, path::PathBuf};
 
 use bevy::{
-    DefaultPlugins,
-    app::{App, Startup, Update},
-    asset::{AssetServer, Assets, io::file::FileAssetReader},
-    camera::Camera3d,
-    diagnostic::FrameTimeDiagnosticsPlugin,
-    ecs::{
-        message::MessageReader,
-        query::With,
-        schedule::IntoScheduleConfigs,
-        system::{Commands, Query, Res, ResMut, Single},
-    },
-    image::Image,
-    input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion},
-    light::PointLight,
-    math::Vec3,
-    mesh::{Mesh, Mesh3d},
-    pbr::{MeshMaterial3d, StandardMaterial},
-    time::Time,
-    transform::components::Transform,
-    utils::default,
-    window::{MonitorSelection, Window, WindowMode},
+    DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets, io::file::FileAssetReader}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{
+        entity::Entity, message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Query, Res, ResMut, Single}
+    }, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}
 };
 use serde_json::Value;
 
 use crate::{
-    camera::StrategyCameraController, map::{IsMap, Map, MapNotLoaded}, material::update_province_owner, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}
+    camera::StrategyCameraController, country::{Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}
 };
 
 pub mod camera;
@@ -42,11 +24,15 @@ pub mod country;
 
 fn main() {
     App::new()
-        .add_plugins((DefaultPlugins, FrameTimeDiagnosticsPlugin::default()))
+        .add_plugins((
+            DefaultPlugins,
+            FrameTimeDiagnosticsPlugin::default(),
+            MaterialPlugin::<PoliticalMaterial>::default(),
+        ))
         .init_resource::<StrategyCameraController>()
         .init_resource::<GameDate>()
         .init_resource::<GameClock>()
-        .add_systems(Startup, (setup, add_provinces).chain())
+        .add_systems(Startup, (setup, add_provinces, add_countries).chain())
         .add_systems(
             Update,
             (
@@ -108,6 +94,47 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
     text::spawn_text(&mut commands, &asset_server);
 }
 
+fn add_countries(mut commands: Commands, query: Query<(Entity, &Province)>) {
+    let mut full_path: PathBuf = FileAssetReader::get_base_path();
+
+    full_path.push("assets/map/data.json");
+
+    let province_data_file = fs::read_to_string(full_path).expect("Failed to read map data.");
+
+    let parsed: Value =
+        serde_json::from_str(&province_data_file).expect("Failed to parse map data.");
+
+    let countries = parsed.get("countries").expect("Failed to get countries.");
+
+    let mut index: usize = 0;
+    while let Some(country) = countries.get(index) {
+        index += 1;
+        let tag = country.get("tag").expect("Failed to get country tag").as_str().expect("Country tag is not string");
+        let color_value = country.get("color").expect("Failed to get country color");
+        let province_list_value = country.get("provinces").expect("Failed to get country provinces");
+        let color: (u8, u8, u8, u8) = (
+            color_value.get(0).unwrap().as_u64().unwrap() as u8,
+            color_value.get(1).unwrap().as_u64().unwrap() as u8,
+            color_value.get(2).unwrap().as_u64().unwrap() as u8,
+            255u8
+        );
+        let mut country_ref = commands.spawn((Country::new(tag.to_owned(), "Bob".to_owned(), color.into()),
+       Transform::default()));
+        let mut provinces_list: Vec<u64> = Vec::new();
+        let mut prov_index: usize = 0;
+        while let Some(prov) = province_list_value.get(prov_index) {
+            prov_index += 1;
+            provinces_list.push(prov.as_u64().unwrap());
+        }
+        for prov in query {
+            if provinces_list.contains(&prov.1.id()) {
+                country_ref.add_child(prov.0);
+            }
+        }
+
+    }
+}
+
 fn add_provinces(mut commands: Commands, mut registry: ResMut<Registry>) {
     let mut full_path: PathBuf = FileAssetReader::get_base_path();
 
@@ -154,7 +181,7 @@ fn load_map(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     images: Res<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<PoliticalMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut map: ResMut<Map>,
     is_map_not_loaded: Option<Res<MapNotLoaded>>,
@@ -185,11 +212,7 @@ fn load_map(
 
     commands.spawn((
         Mesh3d(mesh_handle),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(map.provinces()),
-            perceptual_roughness: 0.9,
-            ..default()
-        })),
+        MeshMaterial3d(materials.add(PoliticalMaterial::new(map.provinces()))),
         IsMap,
     ));
 }

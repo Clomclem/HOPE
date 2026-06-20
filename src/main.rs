@@ -2,13 +2,13 @@ use std::{fs, path::PathBuf};
 
 use bevy::{
     DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets, io::file::FileAssetReader}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{
-        entity::Entity, message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Query, Res, ResMut, Single}
+        entity::Entity, message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Local, Query, Res, ResMut, Single}
     }, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, render::storage::ShaderStorageBuffer, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}
 };
 use serde_json::Value;
 
 use crate::{
-    camera::StrategyCameraController, country::{Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}
+    camera::StrategyCameraController, country::{ControlledBy, Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}
 };
 
 pub mod camera;
@@ -37,6 +37,7 @@ fn main() {
             Update,
             (
                 toggle_fullscreen,
+                transfer_provinces,
                 camera::input_handler,
 
                 load_map,
@@ -56,6 +57,51 @@ fn main() {
         .add_message::<MonthTickMessage>()
         .add_message::<YearTickMessage>()
         .run();
+}
+
+/// Debug/test helper: press `T` to flip ownership of a fixed province block
+/// (ids 5000..5599, AZURIA's region) between AZURIA and ORANJ. Repaints via the
+/// `ControlledBy` relationship -> `Changed<Controls>` -> `update_province_owner`
+/// path, so the block toggles blue <-> orange each press.
+fn transfer_provinces(
+    input: Res<ButtonInput<KeyCode>>,
+    mut to_oranj: Local<bool>,
+    mut commands: Commands,
+    countries: Query<(Entity, &Country)>,
+    provinces: Query<(Entity, &Province)>,
+) {
+    if !input.just_pressed(KeyCode::KeyT) {
+        return;
+    }
+
+    let mut azuria = None;
+    let mut oranj = None;
+    for (entity, country) in &countries {
+        match country.tag() {
+            "AZURIA" => azuria = Some(entity),
+            "ORANJ" => oranj = Some(entity),
+            _ => {}
+        }
+    }
+    let (Some(azuria), Some(oranj)) = (azuria, oranj) else {
+        return;
+    };
+
+    // First press hands the block to ORANJ; the next gives it back, and so on.
+    let target = if *to_oranj { azuria } else { oranj };
+    *to_oranj = !*to_oranj;
+
+    let mut count = 0;
+    for (entity, province) in &provinces {
+        if (5000u64..5600).contains(&province.id()) {
+            commands.entity(entity).insert(ControlledBy(target));
+            count += 1;
+        }
+    }
+    println!(
+        "Transferred {count} provinces to {}",
+        if target == oranj { "ORANJ" } else { "AZURIA" }
+    );
 }
 
 fn toggle_fullscreen(input: Res<ButtonInput<KeyCode>>, mut window: Single<&mut Window>) {
@@ -118,17 +164,20 @@ fn add_countries(mut commands: Commands, query: Query<(Entity, &Province)>) {
             color_value.get(2).unwrap().as_u64().unwrap() as u8,
             255u8
         );
-        let mut country_ref = commands.spawn((Country::new(tag.to_owned(), "Bob".to_owned(), color.into()),
-       Transform::default()));
+        let country_entity = commands.spawn((Country::new(tag.to_owned(), "Bob".to_owned(), color.into()),
+       Transform::default())).id();
         let mut provinces_list: Vec<u64> = Vec::new();
         let mut prov_index: usize = 0;
         while let Some(prov) = province_list_value.get(prov_index) {
             prov_index += 1;
             provinces_list.push(prov.as_u64().unwrap());
         }
+        // Mark each listed province as controlled by this country. The renderer
+        // reads the `Controls` relationship target, so this must use
+        // `ControlledBy` (not the parent/child hierarchy).
         for prov in query {
             if provinces_list.contains(&prov.1.id()) {
-                country_ref.add_child(prov.0);
+                commands.entity(prov.0).insert(ControlledBy(country_entity));
             }
         }
 

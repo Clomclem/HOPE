@@ -51,6 +51,7 @@ fn main() {
 
                 text::fps_update,
                 text::position_update,
+                text::date_update
             ),
         )
         .add_message::<DayTickMessage>()

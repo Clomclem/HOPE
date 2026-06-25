@@ -106,7 +106,7 @@ pub fn spawn_text(commands: &mut Commands, asset_server: &Res<AssetServer>) {
             },
         ))
         .with_child((
-            TextSpan::default(),
+            TextSpan::new(format!("1st of January of 1836")), // TODO: This hardcodes the date, make better alternative
             TextFont {
                 font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf"),
                 font_size: 24.0,

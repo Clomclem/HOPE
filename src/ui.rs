@@ -20,12 +20,13 @@ pub fn create_ui(mut commands: Commands, assets: Res<AssetServer>) {
             top: px(60),
             right: px(5),
             width: Val::Px(50.0 + 50.0 + 120.0 + 60.0),
-            height: Val::Px(50.0),
+            height: Val::Px(70.0),
             flex_direction: FlexDirection::Row, // Main axis is horizontal
             align_items: AlignItems::Center,
+            border_radius: BorderRadius::all(percent(50)),
             ..default()
         },
-        //BackgroundColor(Color::DARK_GRAY),
+        BackgroundColor(Color::srgba_u8(219, 174, 48, 220)),
         children![
             (button(&assets, TimeButtons::DECREASE)),
             (button(&assets, TimeButtons::PLAY)),
@@ -71,7 +72,7 @@ fn button(asset_server: &AssetServer, button_type: TimeButtons) -> impl Bundle {
             children![(
                 match button_type {
                     TimeButtons::DECREASE => Text::new("<"),
-                    TimeButtons::PLAY => Text::new("Pause"),
+                    TimeButtons::PLAY => Text::new("Play"),
                     TimeButtons::INCREASE => Text::new(">"),
                 },
                 TextFont {
@@ -115,6 +116,7 @@ pub fn update_button(
                 input_focus.set(entity);
                 match button_type {
                     TimeButtons::DECREASE => {
+                        // TODO: Turn this into a speed bimap
                         clock.speed = match clock.speed {
                             0.5 => 0.25,
                             1.0 => 0.5,

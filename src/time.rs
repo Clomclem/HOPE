@@ -78,7 +78,7 @@ impl Default for GameClock {
             // Feel free to tune: 1.5–3.0 seconds per day at 1× feels good
             seconds_per_game_day: 2.0,
             speed: 1.0,
-            paused: false,
+            paused: true,
         }
     }
 }

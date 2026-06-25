@@ -195,7 +195,7 @@ pub fn input_handler(
     if let Ok(mut transform) = camera_query.single_mut() {
         let focus_3d = Vec3::new(controller.focus.x, 0.0, controller.focus.y);
 
-        let tilt = 0.65;
+        let tilt = 0.5;
         let base_offset = Vec3::new(0.0, controller.height, -controller.height * tilt);
 
         // Rotate offset by yaw so camera orbits around focus
@@ -203,6 +203,11 @@ pub fn input_handler(
         let camera_offset = yaw_quat * base_offset;
 
         transform.translation = focus_3d + camera_offset;
-        transform.look_at(focus_3d, Vec3::Y);
+
+        // Use a horizontal "up" reference so look_at stays well-defined even when
+        // the camera looks straight down (tilt == 0). A vertical up vector would be
+        // parallel to the view direction and produce a degenerate rotation.
+        let up = yaw_quat * Vec3::Z;
+        transform.look_at(focus_3d, up);
     }
 }

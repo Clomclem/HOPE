@@ -3,12 +3,12 @@ use std::{fs, path::PathBuf};
 use bevy::{
     DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets, io::file::FileAssetReader}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{
         entity::Entity, message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Local, Query, Res, ResMut, Single}
-    }, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, render::storage::ShaderStorageBuffer, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}
+    }, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, input_focus::InputFocus, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, render::storage::ShaderStorageBuffer, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}
 };
 use serde_json::Value;
 
 use crate::{
-    camera::StrategyCameraController, country::{ControlledBy, Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}
+    camera::StrategyCameraController, country::{ControlledBy, Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}, ui::{create_ui, update_button}
 };
 
 pub mod camera;
@@ -21,6 +21,7 @@ pub mod time;
 pub mod simulation;
 pub mod material;
 pub mod country;
+pub mod ui;
 
 fn main() {
     App::new()
@@ -32,7 +33,8 @@ fn main() {
         .init_resource::<StrategyCameraController>()
         .init_resource::<GameDate>()
         .init_resource::<GameClock>()
-        .add_systems(Startup, (setup, add_provinces, add_countries).chain())
+        .init_resource::<InputFocus>()
+        .add_systems(Startup, (create_ui, setup, add_provinces, add_countries).chain())
         .add_systems(
             Update,
             (
@@ -51,7 +53,8 @@ fn main() {
 
                 text::fps_update,
                 text::position_update,
-                text::date_update
+                text::date_update,
+                update_button
             ),
         )
         .add_message::<DayTickMessage>()

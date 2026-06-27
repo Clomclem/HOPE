@@ -19,6 +19,7 @@ pub fn check_currently_hovered_province(
     images: Res<Assets<Image>>,
     province_query: Query<(Entity, &Province)>,
     mut province_hovered_writer: MessageWriter<HoveredOverProvinceMessage>,
+    mut ocean_hovered_writer: MessageWriter<HoveredOverOceanMessage>,
     map: Res<Map>,
 ) {
     let window = windows.into_inner();
@@ -78,6 +79,9 @@ pub fn check_currently_hovered_province(
             //info!("Exact color at mouse point: {:?}", Color::srgb_u8(r, g, b));
 
             if [r, g, b] == map::OCEAN_COLOR {
+                ocean_hovered_writer.write(HoveredOverOceanMessage {
+                    cursor: cursor_position,
+                });
                 return;
             }
 
@@ -105,16 +109,32 @@ pub struct HoveredOverProvinceMessage {
     pub cursor: Vec2,
 }
 
+#[derive(Message, Debug, Clone, Copy)]
+pub struct HoveredOverOceanMessage {
+    pub cursor: Vec2,
+}
+
 #[derive(Component)]
 pub struct ProvinceTooltipMarker;
 
+// TODO: This constantly deletes and creates Text entities every frame, might be worth it to optimize and just move the preexisting tooltip 
+// when moving the mouse within a province.
 pub fn create_province_tooltip(
     mut commands: Commands,
     mut hover_event: MessageReader<HoveredOverProvinceMessage>,
+    ocean_hover_event: MessageReader<HoveredOverOceanMessage>,
     province_query: Query<&Province>,
     tooltip_query: Query<Option<(Entity, &ProvinceTooltipMarker)>>,
     asset_server: Res<AssetServer>
 ) {
+    if !ocean_hover_event.is_empty() {
+        for opt in tooltip_query {
+            if let Some(tooltip) = opt {
+                commands.entity(tooltip.0).despawn();
+            }
+        }
+    }
+
     for message in hover_event.read() {
         let province = province_query.get(message.province_entity).unwrap();
         let id = province.id();

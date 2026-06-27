@@ -1,14 +1,14 @@
 use std::{fs, path::PathBuf};
 
 use bevy::{
-    DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets, io::file::FileAssetReader}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{
-        entity::Entity, schedule::IntoScheduleConfigs, system::{Commands, Local, Query, Res, ResMut, Single}
-    }, image::Image, input::{ButtonInput, keyboard::KeyCode}, input_focus::InputFocus, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, render::storage::ShaderBuffer, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}
+    DefaultPlugins, app::{App, AppExit, Startup, Update}, asset::{AssetServer, Assets, io::file::FileAssetReader}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{
+        entity::Entity, query::With, schedule::IntoScheduleConfigs, system::{Commands, Local, Query, Res, ResMut, Single}, world::World
+    }, image::Image, input::{ButtonInput, keyboard::KeyCode}, input_focus::InputFocus, light::PointLight, log::error, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, render::{error_handler::{ErrorType, RenderError, RenderErrorHandler, RenderErrorPolicy}, storage::ShaderBuffer}, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, PrimaryWindow, Window, WindowMode}
 };
 use serde_json::Value;
 
 use crate::{
-    camera::StrategyCameraController, country::{ControlledBy, Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}, tooltips::{HoveredOverProvinceMessage, check_currently_hovered_province, create_province_tooltip}, ui::{create_ui, update_button}
+    camera::StrategyCameraController, country::{ControlledBy, Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}, tooltips::{HoveredOverOceanMessage, HoveredOverProvinceMessage, check_currently_hovered_province, create_province_tooltip}, ui::{create_ui, update_button}
 };
 
 pub mod camera;
@@ -31,6 +31,8 @@ fn main() {
             FrameTimeDiagnosticsPlugin::default(),
             MaterialPlugin::<PoliticalMaterial>::default(),
         ))
+        // Keep the app alive when the window is minimized. See `render_error_handler`.
+        .insert_resource(RenderErrorHandler(render_error_handler))
         .init_resource::<StrategyCameraController>()
         .init_resource::<GameDate>()
         .init_resource::<GameClock>()
@@ -66,7 +68,53 @@ fn main() {
         .add_message::<MonthTickMessage>()
         .add_message::<YearTickMessage>()
         .add_message::<HoveredOverProvinceMessage>()
+        .add_message::<HoveredOverOceanMessage>()
         .run();
+}
+
+/// Decides how the renderer responds to a wgpu error, replacing Bevy's default
+/// handler (which quits the app on *any* render error).
+///
+/// On the dx12 backend the swapchain can't be reconfigured while the window is
+/// minimized: `Surface::configure` fails with a Validation error ("Invalid
+/// surface" / "window is in use"). With the default handler this killed the app
+/// every time the window was fully hidden. Instead we:
+///
+/// * pause rendering while the window is minimized (zero physical size), so the
+///   render schedule stops re-attempting (and re-failing) the surface configure
+///   — and resume automatically once the window is restored;
+/// * treat every other error (device lost, out-of-memory, internal) as fatal,
+///   exactly like the default handler.
+fn render_error_handler(
+    error: &RenderError,
+    main_world: &mut World,
+    _render_world: &mut World,
+) -> RenderErrorPolicy {
+    if matches!(error.ty, ErrorType::Validation) {
+        let mut window_query = main_world.query_filtered::<&Window, With<PrimaryWindow>>();
+        let minimized = window_query
+            .iter(main_world)
+            .next()
+            .map(|window| {
+                window.resolution.physical_width() == 0 || window.resolution.physical_height() == 0
+            })
+            .unwrap_or(false);
+
+        if minimized {
+            // Stop rendering: `renderer_is_ready` gates the render schedule on the
+            // renderer not being in an error state, so this prevents the failing
+            // surface configure from running again while the window stays hidden.
+            return RenderErrorPolicy::StopRendering;
+        }
+
+        // The window is visible (e.g. just restored from minimize). Resume
+        // rendering, which reconfigures the surface at its real size next frame.
+        return RenderErrorPolicy::Ignore;
+    }
+
+    error!("Quitting the application due to {:?} RenderError", error.ty);
+    main_world.write_message(AppExit::error());
+    RenderErrorPolicy::StopRendering
 }
 
 /// Debug/test helper: press `T` to flip ownership of a fixed province block

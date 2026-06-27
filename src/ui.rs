@@ -79,7 +79,7 @@ fn button(asset_server: &AssetServer, button_type: TimeButtons) -> impl Bundle {
                     font: asset_server
                         .load("fonts/Roboto-VariableFont_wdth,wght.ttf")
                         .into(),
-                    font_size: 33.0,
+                    font_size: bevy::text::FontSize::Px(33.0),
                     ..default()
                 },
                 TextColor(Color::WHITE),
@@ -113,7 +113,7 @@ pub fn update_button(
 
         match *interaction {
             Interaction::Pressed => {
-                input_focus.set(entity);
+                input_focus.set(entity, bevy::input_focus::FocusCause::Pressed);
                 match button_type {
                     TimeButtons::DECREASE => {
                         // TODO: Turn this into a speed bimap
@@ -150,7 +150,7 @@ pub fn update_button(
                 button.set_changed();
             }
             Interaction::Hovered => {
-                input_focus.set(entity);
+                input_focus.set(entity, bevy::input_focus::FocusCause::Navigated);
                 *color = HOVERED_BUTTON.into();
                 *border_color = BorderColor::all(Color::WHITE);
                 button.set_changed();

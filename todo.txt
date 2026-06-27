@@ -1,3 +1,4 @@
 Add caching for province list
-Standardize pop and province (new_province)
-Make culture, rgo, etc. registry
+
+$Env:WGPU_BACKEND="dx12"
+cargo run --features bevy/debug

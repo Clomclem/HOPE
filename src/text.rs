@@ -38,8 +38,8 @@ pub fn spawn_text(commands: &mut Commands, asset_server: &Res<AssetServer>) {
             Text::new("FPS: "),
             TextFont {
                 // This font is loaded and will be used instead of the default font.
-                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf"),
-                font_size: 42.0,
+                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf").into(),
+                font_size: bevy::text::FontSize::Px(42.0),
                 ..default()
             },
             Node {
@@ -52,8 +52,8 @@ pub fn spawn_text(commands: &mut Commands, asset_server: &Res<AssetServer>) {
         .with_child((
             TextSpan::default(),
             TextFont {
-                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf"),
-                font_size: 33.0,
+                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf").into(),
+                font_size: bevy::text::FontSize::Px(33.0),
                 ..Default::default()
             },
             TextColor(BLUE.into()),
@@ -66,8 +66,8 @@ pub fn spawn_text(commands: &mut Commands, asset_server: &Res<AssetServer>) {
             Text::new("Position: "),
             TextFont {
                 // This font is loaded and will be used instead of the default font.
-                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf"),
-                font_size: 42.0,
+                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf").into(),
+                font_size: bevy::text::FontSize::Px(42.0),
                 ..default()
             },
             Node {
@@ -80,8 +80,8 @@ pub fn spawn_text(commands: &mut Commands, asset_server: &Res<AssetServer>) {
         .with_child((
             TextSpan::default(),
             TextFont {
-                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf"),
-                font_size: 33.0,
+                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf").into(),
+                font_size: bevy::text::FontSize::Px(33.0),
                 ..Default::default()
             },
             TextColor(BLUE.into()),
@@ -94,8 +94,8 @@ pub fn spawn_text(commands: &mut Commands, asset_server: &Res<AssetServer>) {
             Text::new("Date: "),
             TextFont {
                 // This font is loaded and will be used instead of the default font.
-                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf"),
-                font_size: 42.0,
+                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf").into(),
+                font_size: bevy::text::FontSize::Px(42.0),
                 ..default()
             },
             Node {
@@ -108,8 +108,8 @@ pub fn spawn_text(commands: &mut Commands, asset_server: &Res<AssetServer>) {
         .with_child((
             TextSpan::new(format!("1st of January of 1836")), // TODO: This hardcodes the date, make better alternative
             TextFont {
-                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf"),
-                font_size: 24.0,
+                font: asset_server.load("fonts/Roboto-VariableFont_wdth,wght.ttf").into(),
+                font_size: bevy::text::FontSize::Px(24.0),
                 ..Default::default()
             },
             TextColor(BLUE.into()),

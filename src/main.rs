@@ -2,13 +2,13 @@ use std::{fs, path::PathBuf};
 
 use bevy::{
     DefaultPlugins, app::{App, Startup, Update}, asset::{AssetServer, Assets, io::file::FileAssetReader}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{
-        entity::Entity, message::MessageReader, query::With, schedule::IntoScheduleConfigs, system::{Commands, Local, Query, Res, ResMut, Single}
-    }, image::Image, input::{ButtonInput, keyboard::KeyCode, mouse::MouseMotion}, input_focus::InputFocus, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, render::storage::ShaderStorageBuffer, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}
+        entity::Entity, schedule::IntoScheduleConfigs, system::{Commands, Local, Query, Res, ResMut, Single}
+    }, image::Image, input::{ButtonInput, keyboard::KeyCode}, input_focus::InputFocus, light::PointLight, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, render::storage::ShaderBuffer, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, Window, WindowMode}
 };
 use serde_json::Value;
 
 use crate::{
-    camera::StrategyCameraController, country::{ControlledBy, Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}, ui::{create_ui, update_button}
+    camera::StrategyCameraController, country::{ControlledBy, Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}, tooltips::{HoveredOverProvinceMessage, check_currently_hovered_province, create_province_tooltip}, ui::{create_ui, update_button}
 };
 
 pub mod camera;
@@ -22,6 +22,7 @@ pub mod simulation;
 pub mod material;
 pub mod country;
 pub mod ui;
+pub mod tooltips;
 
 fn main() {
     App::new()
@@ -49,17 +50,22 @@ fn main() {
                 monthly_tick,
                 yearly_tick,
 
+                check_currently_hovered_province,
+
                 update_province_owner,
 
                 text::fps_update,
                 text::position_update,
                 text::date_update,
-                update_button
+                update_button,
+
+                create_province_tooltip,
             ),
         )
         .add_message::<DayTickMessage>()
         .add_message::<MonthTickMessage>()
         .add_message::<YearTickMessage>()
+        .add_message::<HoveredOverProvinceMessage>()
         .run();
 }
 
@@ -135,7 +141,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         PointLight {
             intensity: 1_500_000.0,
-            shadows_enabled: true,
+            contact_shadows_enabled: true,
             ..default()
         },
         Transform::from_xyz(0.0, 0.0, 0.0),
@@ -235,7 +241,7 @@ fn load_map(
     asset_server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<PoliticalMaterial>>,
-    mut storage_buffers: ResMut<Assets<ShaderStorageBuffer>>,
+    mut storage_buffers: ResMut<Assets<ShaderBuffer>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut map: ResMut<Map>,
     country_query: Query<(&Country, &Controls)>,
@@ -265,7 +271,7 @@ fn load_map(
     // from a populated buffer; it's then only re-uploaded by
     // `update_province_owner` when ownership changes. Base colours come straight
     // from the province colour map in the shader, so they need no buffer.
-    let country_colors = storage_buffers.add(ShaderStorageBuffer::from(
+    let country_colors = storage_buffers.add(ShaderBuffer::from(
         material::build_country_colors(&country_query, &prov_components, province_count),
     ));
 

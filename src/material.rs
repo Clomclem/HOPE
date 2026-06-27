@@ -1,4 +1,4 @@
-use bevy::{asset::{Asset, Assets, Handle}, ecs::{query::Changed, relationship::RelationshipTarget, system::{Query, ResMut}}, image::Image, math::Vec4, pbr::Material, reflect::TypePath, render::{render_resource::AsBindGroup, storage::ShaderStorageBuffer}, shader::ShaderRef};
+use bevy::{asset::{Asset, Assets, Handle}, ecs::{query::Changed, relationship::RelationshipTarget, system::{Query, ResMut}}, image::Image, math::Vec4, pbr::Material, reflect::TypePath, render::{render_resource::AsBindGroup, storage::{ShaderBuffer}}, shader::ShaderRef};
 
 use crate::{country::{Controls, Country}, province::Province};
 
@@ -22,7 +22,7 @@ pub struct PoliticalMaterial {
     /// Per-province controller colour (`array<vec4<f32>>`), indexed by province
     /// id. Alpha 0 means "uncontrolled" — the shader then uses the base colour.
     #[storage(2, read_only)]
-    pub country_colors: Handle<ShaderStorageBuffer>,
+    pub country_colors: Handle<ShaderBuffer>,
 
     /// The raw province colour map (`provinces.png`). Sampled (sharing the id
     /// map's nearest sampler) to provide the base colour for uncontrolled or
@@ -41,7 +41,7 @@ impl PoliticalMaterial {
     /// filled in by [`update_province_owner`].
     pub fn new(
         province_id_map: Handle<Image>,
-        country_colors: Handle<ShaderStorageBuffer>,
+        country_colors: Handle<ShaderBuffer>,
         province_color_map: Handle<Image>,
         province_count: usize,
     ) -> Self {
@@ -88,7 +88,7 @@ pub fn build_country_colors(
 /// static (set once at material creation), so only `country_colors` is rebuilt.
 pub fn update_province_owner(
     mut materials: ResMut<Assets<PoliticalMaterial>>,
-    mut storage_buffers: ResMut<Assets<ShaderStorageBuffer>>,
+    mut storage_buffers: ResMut<Assets<ShaderBuffer>>,
     country_query: Query<(&Country, &Controls)>,
     changed_ownership: Query<(), Changed<Controls>>,
     prov_components: Query<&Province>,
@@ -103,7 +103,7 @@ pub fn update_province_owner(
     // buffer, so without this touch the material would keep pointing at the old one.
     for (_id, material) in materials.iter_mut() {
         let country_colors = build_country_colors(&country_query, &prov_components, material.province_count);
-        if let Some(buffer) = storage_buffers.get_mut(&material.country_colors) {
+        if let Some(mut buffer) = storage_buffers.get_mut(&material.country_colors) {
             buffer.set_data(country_colors);
         }
     }

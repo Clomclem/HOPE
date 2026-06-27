@@ -21,6 +21,8 @@ pub struct Map {
     id_to_color: BiMap<ProvinceId, RgbColor>,
 }
 
+pub const OCEAN_COLOR: RgbColor = [163, 209, 240];
+
 impl Map {
     pub fn provinces(&self) -> Handle<Image> {
         self.province_image.clone()

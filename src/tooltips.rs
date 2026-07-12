@@ -3,9 +3,7 @@ use bevy::{
 };
 
 use crate::{
-    map::{self, Map},
-    material::PoliticalMaterial,
-    province::{Province, ProvinceId},
+    map::{self, Map}, material::PoliticalMaterial, pops::{Family, Members, Pop}, province::{Province, ProvinceId},
 };
 
 // Checks if the mouse is over a province, and sends a message if so.
@@ -123,9 +121,11 @@ pub fn create_province_tooltip(
     mut commands: Commands,
     mut hover_event: MessageReader<HoveredOverProvinceMessage>,
     ocean_hover_event: MessageReader<HoveredOverOceanMessage>,
-    province_query: Query<&Province>,
+    province_query: Query<(&Province, &Members)>,
+    family_query: Query<&Members, With<Family>>,
     tooltip_query: Query<Option<(Entity, &ProvinceTooltipMarker)>>,
-    asset_server: Res<AssetServer>
+    asset_server: Res<AssetServer>,
+    pops_query: Query<&Pop>,
 ) {
     if !ocean_hover_event.is_empty() {
         for opt in tooltip_query {
@@ -136,7 +136,8 @@ pub fn create_province_tooltip(
     }
 
     for message in hover_event.read() {
-        let province = province_query.get(message.province_entity).unwrap();
+        let province_query_element = province_query.get(message.province_entity).unwrap();
+        let province = province_query_element.0;
         let id = province.id();
 
         for opt in tooltip_query {
@@ -145,7 +146,20 @@ pub fn create_province_tooltip(
             }
         }
 
-        commands.spawn(create_tooltip(&asset_server, id.to_string(), "Linganguligulu".to_owned(), message.cursor, ProvinceTooltipMarker));
+        let mut pop_num: u64 = 0;
+
+        // province Members are families; each family's Members are the pop cohorts.
+        for family in province_query_element.1.iter() {
+            if let Ok(members) = family_query.get(family) {
+                for member in members.iter() {
+                    if let Ok(pop) = pops_query.get(member) {
+                        pop_num += pop.amount();
+                    }
+                }
+            }
+        }
+
+        commands.spawn(create_tooltip(&asset_server, id.to_string(), "population:".to_owned() + pop_num.to_string().as_str(), message.cursor, ProvinceTooltipMarker));
     }
 }
 

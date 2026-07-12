@@ -1,28 +1,59 @@
 use std::{fs, path::PathBuf};
 
 use bevy::{
-    DefaultPlugins, app::{App, AppExit, Startup, Update}, asset::{AssetServer, Assets, io::file::FileAssetReader}, camera::Camera3d, diagnostic::FrameTimeDiagnosticsPlugin, ecs::{
-        entity::Entity, query::With, schedule::IntoScheduleConfigs, system::{Commands, Local, Query, Res, ResMut, Single}, world::World
-    }, image::Image, input::{ButtonInput, keyboard::KeyCode}, input_focus::InputFocus, light::PointLight, log::error, math::Vec3, mesh::{Mesh, Mesh3d}, pbr::{MaterialPlugin, MeshMaterial3d}, platform::collections::HashSet, render::{error_handler::{ErrorType, RenderError, RenderErrorHandler, RenderErrorPolicy}, storage::ShaderBuffer}, time::Time, transform::components::Transform, utils::default, window::{MonitorSelection, PrimaryWindow, Window, WindowMode}
+    DefaultPlugins,
+    app::{App, AppExit, Startup, Update},
+    asset::{AssetServer, Assets, io::file::FileAssetReader},
+    camera::Camera3d,
+    diagnostic::FrameTimeDiagnosticsPlugin,
+    ecs::{
+        entity::Entity,
+        query::With,
+        schedule::IntoScheduleConfigs,
+        system::{Commands, Local, Query, Res, ResMut, Single},
+        world::World,
+    },
+    image::Image,
+    input::{ButtonInput, keyboard::KeyCode},
+    input_focus::InputFocus,
+    light::PointLight,
+    log::error,
+    math::Vec3,
+    mesh::{Mesh, Mesh3d},
+    pbr::{MaterialPlugin, MeshMaterial3d},
+    platform::collections::HashSet,
+    render::{
+        error_handler::{ErrorType, RenderError, RenderErrorHandler, RenderErrorPolicy},
+        storage::ShaderBuffer,
+    },
+    time::Time,
+    transform::components::Transform,
+    utils::default,
+    window::{Monitor, MonitorSelection, PrimaryMonitor, PrimaryWindow, Window, WindowPosition},
 };
 use serde_json::Value;
 
 use crate::{
-    camera::StrategyCameraController, country::{ControlledBy, Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::MIDDLE_AGE, Class, Culture, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{daily_tick, monthly_tick, yearly_tick}, time::{DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time}, tooltips::{HoveredOverOceanMessage, HoveredOverProvinceMessage, check_currently_hovered_province, create_province_tooltip}, ui::{create_ui, update_button}
+    camera::StrategyCameraController, country::{ControlledBy, Controls, Country}, map::{IsMap, Map, MapNotLoaded}, material::{PoliticalMaterial, update_province_owner}, pops::{AgeCohort::{ADULT, CHILDREN, OLD}, Family, Gender, MemberOf, Pop, Religion}, province::Province, registry::{Registry, create_registry, optional}, simulation::{grow_population, monthly_tick, yearly_tick}, time::{
+        DayTickMessage, GameClock, GameDate, MonthTickMessage, YearTickMessage, advance_game_time,
+    }, tooltips::{
+        HoveredOverOceanMessage, HoveredOverProvinceMessage, check_currently_hovered_province,
+        create_province_tooltip,
+    }, ui::{create_ui, update_button},
 };
 
 pub mod camera;
+pub mod country;
 pub mod map;
+pub mod material;
 pub mod pops;
 pub mod province;
-pub mod text;
 pub mod registry;
-pub mod time;
 pub mod simulation;
-pub mod material;
-pub mod country;
-pub mod ui;
+pub mod text;
+pub mod time;
 pub mod tooltips;
+pub mod ui;
 
 fn main() {
     App::new()
@@ -37,30 +68,27 @@ fn main() {
         .init_resource::<GameDate>()
         .init_resource::<GameClock>()
         .init_resource::<InputFocus>()
-        .add_systems(Startup, (create_ui, setup, add_provinces, add_countries).chain())
+        .add_systems(
+            Startup,
+            (create_ui, setup, add_provinces, add_countries).chain(),
+        )
         .add_systems(
             Update,
             (
                 toggle_fullscreen,
                 transfer_provinces,
                 camera::input_handler,
-
                 load_map,
-
                 advance_game_time,
-                daily_tick,
+                grow_population,
                 monthly_tick,
                 yearly_tick,
-
                 check_currently_hovered_province,
-
                 update_province_owner,
-
                 text::fps_update,
                 text::position_update,
                 text::date_update,
                 update_button,
-
                 create_province_tooltip,
             ),
         )
@@ -162,12 +190,34 @@ fn transfer_provinces(
     );
 }
 
-fn toggle_fullscreen(input: Res<ButtonInput<KeyCode>>, mut window: Single<&mut Window>) {
-    if input.just_pressed(KeyCode::F11) {
-        window.mode = match window.mode {
-            WindowMode::Windowed => WindowMode::BorderlessFullscreen(MonitorSelection::Primary),
-            _ => WindowMode::Windowed,
+/// Windowed size restored when leaving fake fullscreen.
+const WINDOWED_SIZE: (u32, u32) = (1280, 720);
+
+fn toggle_fullscreen(
+    input: Res<ButtonInput<KeyCode>>,
+    mut window: Single<&mut Window>,
+    monitor: Option<Single<&Monitor, With<PrimaryMonitor>>>,
+) {
+    if !input.just_pressed(KeyCode::F11) {
+        return;
+    }
+
+    let entering_fullscreen = window.decorations;
+    if entering_fullscreen {
+        let Some(monitor) = monitor else {
+            return; // No monitor info yet; leave the window as-is.
         };
+        window.decorations = false;
+        window.position = WindowPosition::At(monitor.physical_position);
+        window
+            .resolution
+            .set_physical_resolution(monitor.physical_width, monitor.physical_height);
+    } else {
+        window.decorations = true;
+        window.position = WindowPosition::Centered(MonitorSelection::Current);
+        window
+            .resolution
+            .set_physical_resolution(WINDOWED_SIZE.0, WINDOWED_SIZE.1);
     }
 }
 
@@ -213,17 +263,27 @@ fn add_countries(mut commands: Commands, query: Query<(Entity, &Province)>) {
     let mut index: usize = 0;
     while let Some(country) = countries.get(index) {
         index += 1;
-        let tag = country.get("tag").expect("Failed to get country tag").as_str().expect("Country tag is not string");
+        let tag = country
+            .get("tag")
+            .expect("Failed to get country tag")
+            .as_str()
+            .expect("Country tag is not string");
         let color_value = country.get("color").expect("Failed to get country color");
-        let province_list_value = country.get("provinces").expect("Failed to get country provinces");
+        let province_list_value = country
+            .get("provinces")
+            .expect("Failed to get country provinces");
         let color: (u8, u8, u8, u8) = (
             color_value.get(0).unwrap().as_u64().unwrap() as u8,
             color_value.get(1).unwrap().as_u64().unwrap() as u8,
             color_value.get(2).unwrap().as_u64().unwrap() as u8,
-            255u8
+            255u8,
         );
-        let country_entity = commands.spawn((Country::new(tag.to_owned(), "Bob".to_owned(), color.into()),
-       Transform::default())).id();
+        let country_entity = commands
+            .spawn((
+                Country::new(tag.to_owned(), "Bob".to_owned(), color.into()),
+                Transform::default(),
+            ))
+            .id();
         let mut provinces_list: Vec<u64> = Vec::new();
         let mut prov_index: usize = 0;
         while let Some(prov) = province_list_value.get(prov_index) {
@@ -238,7 +298,6 @@ fn add_countries(mut commands: Commands, query: Query<(Entity, &Province)>) {
                 commands.entity(prov.0).insert(ControlledBy(country_entity));
             }
         }
-
     }
 }
 
@@ -256,30 +315,107 @@ fn add_provinces(mut commands: Commands, mut registry: ResMut<Registry>) {
     let mut index: usize = 0;
     while let Some(province) = provinces.get(index) {
         index += 1;
-        let id = province.get("id").expect("Failed to get province id.")
-            .as_u64().expect("Failed to get province id");
-        let province_entity = commands.spawn((Province::new(
-            id, 
-            "Bomboclat".to_owned(),
-            registry.rgo(optional(province.get("rgo"))),
-            registry.terrain(optional(province.get("terrain")))
-        ))).id();
+        let id = province
+            .get("id")
+            .expect("Failed to get province id.")
+            .as_u64()
+            .expect("Failed to get province id");
+        let province_entity = commands
+            .spawn(
+                (Province::new(
+                    id,
+                    "Bomboclat".to_owned(),
+                    registry.rgo(optional(province.get("rgo"))),
+                    registry.terrain(optional(province.get("terrain"))),
+                )),
+            )
+            .id();
         let pop_list = province.get("pops").expect("Failed to get pop list");
         let mut index_pops: usize = 0;
         while let Some(pop) = pop_list.get(index_pops) {
-            index_pops+=1;
-            let amount = pop.get("amount").expect("Failed to get pop amount.")
-            .as_i64().expect("Failed to get pop amount");
-            commands.spawn((Pop::new(
-                amount as u64, 
-                Gender::MALE, 
-                registry.culture( optional(pop.get("culture"))), 
-                registry.religion( optional(pop.get("religion"))), 
-                registry.class( optional(pop.get("class"))), 
-                MIDDLE_AGE
-            ),
-            MemberOf(province_entity)
-        ));
+            index_pops += 1;
+            let amount = pop
+                .get("amount")
+                .expect("Failed to get pop amount.")
+                .as_i64()
+                .expect("Failed to get pop amount") as f64;
+            // Group this pop-type's cohorts (same culture/religion/class, differing
+            // gender/age) under a Family entity, itself a member of the province.
+            let family_entity = commands
+                .spawn((Family, MemberOf(province_entity)))
+                .id();
+            commands.spawn((
+                Pop::new(
+                    (amount * 0.55 / 2.0) as u64,
+                    Gender::MALE,
+                    registry.culture(optional(pop.get("culture"))),
+                    registry.religion(optional(pop.get("religion"))),
+                    registry.class(optional(pop.get("class"))),
+                    ADULT,
+                    0.0,
+                ),
+                MemberOf(family_entity),
+            ));
+            commands.spawn((
+                Pop::new(
+                    (amount * 0.55 / 2.0) as u64,
+                    Gender::FEMALE,
+                    registry.culture(optional(pop.get("culture"))),
+                    registry.religion(optional(pop.get("religion"))),
+                    registry.class(optional(pop.get("class"))),
+                    ADULT,
+                    6.0,
+                ),
+                MemberOf(family_entity),
+            ));
+            commands.spawn((
+                Pop::new(
+                    (amount * 0.41 / 2.0) as u64,
+                    Gender::MALE,
+                    registry.culture(optional(pop.get("culture"))),
+                    registry.religion(optional(pop.get("religion"))),
+                    registry.class(optional(pop.get("class"))),
+                    CHILDREN,
+                    0.0,
+                ),
+                MemberOf(family_entity),
+            ));
+            commands.spawn((
+                Pop::new(
+                    (amount * 0.41 / 2.0) as u64,
+                    Gender::FEMALE,
+                    registry.culture(optional(pop.get("culture"))),
+                    registry.religion(optional(pop.get("religion"))),
+                    registry.class(optional(pop.get("class"))),
+                    CHILDREN,
+                    6.0,
+                ),
+                MemberOf(family_entity),
+            ));
+            commands.spawn((
+                Pop::new(
+                    (amount * 0.04 / 2.0) as u64,
+                    Gender::MALE,
+                    registry.culture(optional(pop.get("culture"))),
+                    registry.religion(optional(pop.get("religion"))),
+                    registry.class(optional(pop.get("class"))),
+                    OLD,
+                    0.0,
+                ),
+                MemberOf(family_entity),
+            ));
+            commands.spawn((
+                Pop::new(
+                    (amount * 0.04 / 2.0) as u64,
+                    Gender::FEMALE,
+                    registry.culture(optional(pop.get("culture"))),
+                    registry.religion(optional(pop.get("religion"))),
+                    registry.class(optional(pop.get("class"))),
+                    OLD,
+                    6.0,
+                ),
+                MemberOf(family_entity),
+            ));
         }
     }
 }
@@ -308,20 +444,16 @@ fn load_map(
     let province_id_map = images.add(id_image);
 
     // Palette buffers are indexed by province id, so size them to the highest id.
-    let province_count = map
-        .id_to_color()
-        .left_values()
-        .copied()
-        .max()
-        .unwrap_or(0) as usize
-        + 1;
+    let province_count = map.id_to_color().left_values().copied().max().unwrap_or(0) as usize + 1;
     // Fill the country palette up front so the material's bind group is built
     // from a populated buffer; it's then only re-uploaded by
     // `update_province_owner` when ownership changes. Base colours come straight
     // from the province colour map in the shader, so they need no buffer.
-    let country_colors = storage_buffers.add(ShaderBuffer::from(
-        material::build_country_colors(&country_query, &prov_components, province_count),
-    ));
+    let country_colors = storage_buffers.add(ShaderBuffer::from(material::build_country_colors(
+        &country_query,
+        &prov_components,
+        province_count,
+    )));
 
     let mut mesh = map::create_heightmap_terrain(
         &images

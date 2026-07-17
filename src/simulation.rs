@@ -9,14 +9,11 @@ pub fn grow_population(
 ) {
     for _message in me_day.read() {
         for family in families {
-            let (mut men, mut women): 
-            (Entity, Entity) = 
+            let (mut men, mut women) =
             (Entity::PLACEHOLDER, Entity::PLACEHOLDER);
-            let (mut boys, mut girls): 
-            (Entity, Entity) = 
+            let (mut boys, mut girls) = 
             (Entity::PLACEHOLDER, Entity::PLACEHOLDER);
-            let (mut grandpa, mut granny): 
-            (Entity, Entity) = 
+            let (mut grandpa, mut granny) =
             (Entity::PLACEHOLDER, Entity::PLACEHOLDER);
 
             for member in family.1.iter() {
@@ -78,7 +75,7 @@ pub fn grow_population(
             // Kill people
 
             // Yearly mortality
-            let child_mortality = 0.025;
+            let child_mortality = 0.04;
             let adult_mortality = 0.013;
             let old_mortality = 0.09;
 

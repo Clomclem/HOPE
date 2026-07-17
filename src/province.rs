@@ -11,6 +11,7 @@ pub struct RGO(pub u64);
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Terrain(pub u64);
 
+// TODO: Add productivity, to simulate the economic activity and thus the population capacity a province can support.
 #[derive(Component, Hash, Debug)]
 #[require(Members)]
 pub struct Province {
